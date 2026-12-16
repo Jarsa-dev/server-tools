@@ -254,6 +254,32 @@ class TestBaseException(TransactionCase):
         self.assertEqual(self.po.exception_ids, self.exception_rule)
 
     @patch_base_exception_method_env
+    def test_no_rollback_check_and_ignore_exceptions(self):
+        """Without rollback, the whole flow runs in the current transaction:
+        the constraint raises, the exceptions are shown and can be ignored."""
+        po = self.po.with_context(
+            base_exception_no_rollback={self.po._name: self.po.ids}
+        )
+        with self.assertRaises(ValidationError):
+            po.button_confirm()
+        po.with_context(raise_exception=False).button_confirm()
+        self.assertEqual(po.exception_ids, self.exception_rule)
+        self.assertEqual(po.main_exception_id, self.exception_rule)
+        self.assertIn(self.exception_rule.name, po.exceptions_summary)
+        self.assertEqual(po.action_popup_exceptions()["tag"], "soft_reload")
+        action = po._popup_exceptions()
+        self.assertEqual(action["context"]["active_ids"], po.ids)
+        self.exception_rule.is_blocking = True
+        with self.assertRaises(UserError):
+            po.action_ignore_exceptions()
+        self.exception_rule.is_blocking = False
+        self.assertTrue(po.action_ignore_exceptions())
+        self.assertFalse(po.main_exception_id)
+        self.assertFalse(po.exceptions_summary)
+        po.button_confirm()
+        self.assertEqual(po.state, "purchase")
+
+    @patch_base_exception_method_env
     def test_no_rollback_context_other_records(self):
         other_po = self.po.copy()
         po = self.po.with_context(
