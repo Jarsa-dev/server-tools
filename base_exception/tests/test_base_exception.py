@@ -24,6 +24,8 @@ class TestBaseException(TransactionCase):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, test_base_exception=True))
         cls.originExceptionRuleClasses = cls.registry["exception.rule"]._base_classes__
+        # Registered first so that it runs last, once the test models are gone
+        cls.addClassCleanup(cls.restore_exception_rule)
 
         from . import purchase_test
 
@@ -46,7 +48,6 @@ class TestBaseException(TransactionCase):
         )
         for model_name in test_models:
             cls.addClassCleanup(cls.registry.__delitem__, model_name)
-        cls.addClassCleanup(cls.restore_exception_rule)
 
         cls.partner = cls.env["res.partner"].create({"name": "Foo"})
         cls.po = cls.env["base.exception.test.purchase"].create(
@@ -80,6 +81,9 @@ class TestBaseException(TransactionCase):
     @classmethod
     def restore_exception_rule(cls):
         cls.registry["exception.rule"]._base_classes__ = cls.originExceptionRuleClasses
+        # Set the model up again, otherwise its __bases__ no longer match
+        # _base_classes__ and any later registry setup fails
+        cls.registry._setup_models__(cls.env.cr, ["exception.rule"])
 
     @patch_base_exception_method_env
     def test_valid(self):
